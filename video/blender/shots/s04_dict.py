@@ -58,8 +58,16 @@ def slide_mat(i):
     tex = nt.nodes.new("ShaderNodeTexImage")
     tex.image = bpy.data.images.load(os.path.join(SLIDES, f"workers-{i}.png"), check_existing=True)
     tex.extension = "EXTEND"
-    nt.links.new(tex.outputs["Color"], p.inputs["Base Color"])
-    nt.links.new(tex.outputs["Color"], p.inputs["Emission Color"])
+    # 後半（音の帯の場面）でスライドを暗くするための掛け算。Factor を 0 から 1 へ動かす
+    dim = nt.nodes.new("ShaderNodeMix")
+    dim.name = "Dim"
+    dim.data_type = "RGBA"
+    dim.blend_type = "MULTIPLY"
+    dim.inputs[0].default_value = 0.0
+    dim.inputs[7].default_value = (0.07, 0.07, 0.08, 1.0)
+    nt.links.new(tex.outputs["Color"], dim.inputs[6])
+    nt.links.new(dim.outputs[2], p.inputs["Base Color"])
+    nt.links.new(dim.outputs[2], p.inputs["Emission Color"])
     p.inputs["Emission Strength"].default_value = 0.5
     p.inputs["Roughness"].default_value = 0.35
     p.inputs["Coat Weight"].default_value = 0.4
@@ -174,6 +182,10 @@ WAVE_X0, WAVE_X1 = 1.05, 3.45
 WAVE_Y, WAVE_Z = LIST_C.y, LIST_C.z
 NB = 96
 F_STACK, F_SEND, F_GLOW = 232, 262, 296
+for m in bpy.data.materials:
+    if m.name.startswith("Slide") and "Dim" in m.node_tree.nodes:
+        core.animate(m.node_tree, 'nodes["Dim"].inputs[0].default_value', [(1, 0.0), (F_STACK, 0.0), (F_SEND + 24, 1.0)],
+                     kind="inOutSine")
 bar_mat = bpy.data.materials.new("WaveBar")
 nt = bar_mat.node_tree
 nt.nodes.clear()

@@ -20,7 +20,10 @@ MODE = argv[argv.index("--mode") + 1] if "--mode" in argv else "viewer"
 DUR = 12.0 if MODE == "viewer" else 8.5
 N = core.sec(DUR) + 12
 scene = core.reset(N, f"s09_{MODE}")
-core.setup_render(scene, args, samples=128, look="AgX - High Contrast", exposure=0.0)
+core.setup_render(scene, args, samples=128, look="AgX - High Contrast", exposure=0.0, motion_blur=False)
+# カメラがゆっくり寄るだけなので、モーションブラーとレイトレースは見た目にほぼ効かない。切ると 1 コマが約半分になる
+# （64 サンプルで 28 秒 → 14 秒、絵の差は PSNR 44 dB。video/findings.md）
+scene.eevee.use_raytracing = False
 core.setup_post(scene, bloom=0.3, bloom_threshold=1.0, vignette=0.45)
 
 # ホリゾント（床から壁へ丸く立ち上がる背景）

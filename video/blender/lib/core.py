@@ -147,7 +147,8 @@ def setup_render(scene, args: Args, samples: int = 96, look: str = "AgX - Medium
     ee.use_overscan = True
     ee.overscan_size = 3.0
     if volumes:
-        ee.volumetric_tile_size = "4"  # 2 と比べて見た目の差が小さく、1 コマが速い（試し描きで確かめた）
+        # 2 → 4 → 8 と粗くしても、霞は滑らかなので見た目はほぼ変わらず（4 と 8 の差は PSNR 58〜60 dB）、1 コマが速くなる
+        ee.volumetric_tile_size = "8"
         ee.volumetric_samples = 64 if args.preview else 96
         ee.volumetric_sample_distribution = 0.85
         ee.use_volumetric_shadows = True
@@ -398,6 +399,11 @@ def drift_noise(obj, path="location", strength=0.004, scale=60.0, seed=0):
 # ---------------------------------------------------------------- 描画
 def render(scene, args: Args, out_dir: str):
     os.makedirs(out_dir, exist_ok=True)
+    if os.environ.get("NO_SHADOW_JITTER"):  # 影の再描画を毎サンプル行わない（速さと見た目を比べる用）
+        for ld in bpy.data.lights:
+            ld.use_shadow_jitter = False
+    if os.environ.get("PRE_RENDER"):  # 試し描きで設定を差し替える台本（例: 速さの切り分け）
+        exec(open(os.environ["PRE_RENDER"]).read())
     if args.blend:
         bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(args.blend))
     if args.still is not None:
