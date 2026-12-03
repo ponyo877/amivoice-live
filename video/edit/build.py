@@ -6,6 +6,7 @@
 出力: video/out/amivoice-live-intro.mp4（--draft なら video/out/draft.mp4）
 """
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -14,7 +15,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
 V = ROOT / "video"
-FR = V / "out" / "frames"
+FR = Path(os.environ.get("FRAMES_DIR", V / "out" / "frames"))
 OUT = V / "out"
 TMP = V / ".cache" / "edit"
 TMP.mkdir(parents=True, exist_ok=True)
@@ -34,10 +35,13 @@ for i, (name, dur) in enumerate(SHOTS):
     t += dur - XFADE.get((name, nxt), 0.0)
 TOTAL = t
 FADE_OUT = 1.2
+# BGM は bgm_s23（seed 23）。曲の最後の一打（曲の 90.5 秒）が、締めの題名（S12 の 4.6 秒）に重なるように遅らせて置く
+BGM_FILE = "bgm_s23.wav"
+BGM_LAST_HIT = 90.5
 
 # ---- ナレーション（行, ショット内の開始秒） ----
 NARR = [("N01", "s02", 0.6), ("N02", "s03", 0.8), ("N03", "s04", 0.8), ("N04", "s04", 7.6), ("N05", "s06", 0.4),
-        ("N06", "s07", 0.5), ("N07", "s08", 0.5), ("N08", "s09", 0.5), ("N09", "s09", 6.8), ("N10", "s10", 0.5),
+        ("N06", "s07", 0.5), ("N07", "s08", 0.5), ("N08", "s09", 0.5), ("N09", "s09", 7.4), ("N10", "s10", 0.5),
         ("N11", "s11", 0.5), ("N12", "s12", 0.6), ("N13", "s12", 4.6)]
 
 # ---- 効果音（ファイル, ショット, ショット内の秒, 音量 dB） ----
@@ -79,54 +83,99 @@ def load(path):
     return np.frombuffer(r.stdout, dtype=np.float32).reshape(-1, 2).astype(np.float64)
 
 
+VOICE_LUFS = -17.0
+
+
+def lufs(path):
+    r = subprocess.run(["ffmpeg", "-hide_banner", "-i", str(path), "-af", "ebur128", "-f", "null", "-"],
+                       capture_output=True, text=True)
+    tail = r.stderr[r.stderr.rfind("Integrated loudness"):]
+    return float(tail.split("I:")[1].split("LUFS")[0])
+
+
 def db(x):
     return 10 ** (x / 20)
 
 
 def pick_takes():
-    """候補の選び方（聞く前に決めた規則）: Whisper の採点が最小のもの。並んだら、抑揚（f0 の幅）が 15 半音に近いもの。"""
+    """候補の選び方（聞く前に決めた規則）: Whisper の採点が最小のもの。並んだら、声の高さの中央値が、
+    全候補の中央値に近いもの（行ごとに声の高さが揺れないように）。"""
     sc = json.loads((V / "assets" / "voice" / "takes2" / "scores.json").read_text())
+    mid = float(np.median([t["f0_med"] for v in sc.values() for t in v["takes"]]))
     out = {}
     for lid, v in sc.items():
         takes = v["takes"]
         m = min(t["score"] for t in takes)
-        best = sorted([t for t in takes if t["score"] == m], key=lambda t: abs(t["f0_range_st"] - 15))[0]
+        best = sorted([t for t in takes if t["score"] == m], key=lambda t: abs(t["f0_med"] - mid))[0]
         out[lid] = V / "assets" / "voice" / "takes2" / best["file"]
+    print(f"[voice] 声の高さの中央値 {mid:.0f} Hz:", " ".join(f"{k}={p.stem[-2:]}" for k, p in out.items()))
     return out
 
 
 # ---------------------------------------------------------------- 音
+def voiced(x, floor_db=-42.0):
+    """声のある区間（秒）。20 ms ごとの音量が floor_db を超える最初と最後。"""
+    m = np.abs(x).max(axis=1)
+    w = int(0.02 * SR)
+    lv = 20 * np.log10(np.array([m[i:i + w].max() for i in range(0, len(m) - w, w)]) + 1e-9)
+    on = np.where(lv > floor_db)[0]
+    return on[0] * w / SR, (on[-1] + 1) * w / SR
+
+
+def write_srt(speech):
+    """YouTube に載せる日本語字幕。文は lines.json の表記（読みではなく書き言葉）を使う。"""
+    lines = {ln["id"]: ln["text"] for ln in json.loads((V / "voice" / "lines.json").read_text())["lines"]}
+
+    def ts(t):
+        ms = int(round(t * 1000))
+        return f"{ms // 3600000:02d}:{ms // 60000 % 60:02d}:{ms // 1000 % 60:02d},{ms % 1000:03d}"
+    out = []
+    for i, (a, b, lid) in enumerate(speech, 1):
+        out.append(f"{i}\n{ts(max(0, a - 0.1))} --> {ts(b + 0.25)}\n{lines[lid]}\n")
+    path = OUT / "amivoice-live-intro.ja.srt"
+    path.write_text("\n".join(out), encoding="utf-8")
+    print("[srt]", path, len(out), "行")
+
+
 def build_audio():
     n = int((TOTAL + 0.5) * SR)
     voice = np.zeros((n, 2))
     takes = pick_takes()
-    spans = []
+    spans, speech = [], []
     for lid, shot, at in NARR:
         x = load(takes[lid])
-        x = x / (np.abs(x).max() + 1e-9) * db(-3)
+        x = x * db(VOICE_LUFS - lufs(takes[lid]))  # 行ごとの音量をそろえる
         p = int((starts[shot] + at) * SR)
         voice[p:p + len(x)] += x[: n - p]
         spans.append((starts[shot] + at, starts[shot] + at + len(x) / SR, lid))
+        speech.append((starts[shot] + at + voiced(x)[0], starts[shot] + at + voiced(x)[1], lid))
     spans.sort()
+    write_srt(sorted(speech))
     for (a0, a1, l0), (b0, b1, l1) in zip(spans, spans[1:]):
         if b0 < a1 + 0.25:
             print(f"[warn] ナレーションが近すぎる: {l0} が {a1:.2f} 秒に終わり、{l1} が {b0:.2f} 秒に始まる")
     print("[narr]", " ".join(f"{l}:{a:.1f}-{b:.1f}" for a, b, l in spans))
 
     # BGM: ナレーションの間は 7 dB 下げる（前後 0.35 秒かけて）
-    bgm_path = V / "assets" / "music" / "bgm_pick.wav"
-    bgm = load(bgm_path)[:n] if bgm_path.exists() else np.zeros((n, 2))
-    if len(bgm) < n:
-        bgm = np.pad(bgm, ((0, n - len(bgm)), (0, 0)))
+    bgm_at = starts["s12"] + 138 / FPS - BGM_LAST_HIT
+    src = load(V / "assets" / "music" / BGM_FILE)
+    if bgm_at >= 0:
+        src = np.pad(src, ((int(bgm_at * SR), 0), (0, 0)))
+    else:
+        src = src[int(-bgm_at * SR):]
+    bgm = np.pad(src, ((0, max(0, n - len(src))), (0, 0)))[:n]
+    print(f"[bgm] {BGM_FILE} を {bgm_at:+.2f} 秒に置く")
     gate = np.zeros(n)
     for a, b, _ in spans:
         gate[int(a * SR):int(b * SR)] = 1.0
     k = int(0.35 * SR)
     ker = np.ones(k) / k
     duck = np.convolve(np.convolve(gate, ker, mode="same"), ker, mode="same")
-    bgm_gain = db(-17) * (1 - duck * (1 - db(-7)))
+    # BGM の音量: ナレーションの無い所は声より 7 dB 下、ナレーションの間は 14 dB 下
+    g_open = db(VOICE_LUFS - 7 - lufs(V / "assets" / "music" / BGM_FILE))
+    bgm_gain = g_open * (1 - duck * (1 - db(-7)))
     tt = np.arange(n) / SR
-    bgm_gain *= np.clip(tt / 2.5, 0, 1) * np.clip((TOTAL - tt) / FADE_OUT, 0, 1)
+    bgm_gain *= np.clip((tt - max(0.0, bgm_at)) / 2.5, 0, 1) * np.clip((TOTAL - tt) / FADE_OUT, 0, 1)
     music = bgm * bgm_gain[:, None]
 
     # 効果音
@@ -153,6 +202,7 @@ def build_audio():
     room *= (env * db(-27))[:, None]
 
     mix = voice + music + fx + room
+    mix *= np.clip((TOTAL - tt) / FADE_OUT, 0, 1)[:, None]  # 映像のフェードアウトに合わせる
     raw = TMP / "mix_raw.wav"
     write_wav(raw, mix)
     # 2 回で -14 LUFS、ピーク -1 dBTP に合わせる
