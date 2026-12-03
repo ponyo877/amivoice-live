@@ -12,3 +12,9 @@ eval/out/
 eval/archive-say/
 docs/zenn/images/.*.html
 .cache/
+video/.cache/
+video/out/
+video/assets/
+video/research/notes-*.md
+video/research/*.tsv
+__pycache__/
