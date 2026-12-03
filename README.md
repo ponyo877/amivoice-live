@@ -6,6 +6,8 @@
 
 ![登壇者の画面で字幕が流れる様子（模擬 LT の音声ファイルを流したところ）](docs/zenn/images/live.gif)
 
+紹介動画（1 分半、YouTube の限定公開）: https://youtu.be/S-M0TyCzp9U
+
 操作の流れの動画（3 分半、YouTube の限定公開）: https://youtu.be/2QE6SkAue8Q
 
 - 登壇スライドの PDF から、誤認識されやすい技術用語とその読みを Claude が抜き出し、AmiVoice API のユーザー辞書（`profileWords`）に登録します。
