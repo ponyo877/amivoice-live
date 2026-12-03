@@ -3328,7 +3328,7 @@ body.viewer[data-caption-theme="light"] .summary,
 }
 
 /* 用語 */
-.terms {
+.summary-terms {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
   gap: 0.5rem;

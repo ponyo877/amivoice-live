@@ -153,7 +153,7 @@ export class SummaryView {
 
     if (s.terms.length > 0) {
       const terms = section("用語", "is-terms");
-      const dl = el("dl", "terms");
+      const dl = el("dl", "summary-terms");
       for (const t of s.terms) {
         const item = el("div", "term-item");
         const dt = el("dt", this.dictionary.has(t.term.toLowerCase()) ? "is-dict" : "", t.term);
