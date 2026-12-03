@@ -1,9 +1,10 @@
 """紹介動画の編集と音の仕上げ。Blender で書き出したショットの連番、ナレーション、BGM、効果音から、完成版を作る。
 
-  ~/…/local-ai-works/tools/venv-tools/bin/python video/edit/build.py [--draft]
+  ~/…/local-ai-works/tools/venv-tools/bin/python video/edit/build.py [--draft | --yt]
 
 --draft は 960×540 で速く作る（つなぎと音の位置を確かめる用）。
-出力: video/out/amivoice-live-intro.mp4（--draft なら video/out/draft.mp4）
+--yt は YouTube に上げる版（2560×1440）を作る。
+出力: video/out/amivoice-live-intro.mp4（--draft なら video/out/draft.mp4、--yt なら video/out/amivoice-live-intro-yt1440.mp4）
 """
 import json
 import os
@@ -22,6 +23,9 @@ TMP.mkdir(parents=True, exist_ok=True)
 FPS = 30
 SR = 48000
 DRAFT = "--draft" in sys.argv
+# --yt: YouTube に渡す版。2560×1440 に拡大し（YouTube は 1440p 以上の動画を高いビットレートで配信する）、
+# 暗い場面のグラデーションが段にならないよう、粒状感を残す設定で書き出す
+YT = "--yt" in sys.argv
 FONT = V / "assets" / "fonts" / "BIZUDPGothic-Regular.ttf"
 
 # ---- ショットの並び（名前, 長さ秒）。各ショットは 1 コマ目から使う ----
@@ -234,7 +238,7 @@ def write_wav(path, x):
 def note_png(i, text_):
     """注記の文字の画像（半透明の黒い帯に白い文字）。"""
     path = TMP / f"note{i}.png"
-    scale = 0.5 if DRAFT else 1.0
+    scale = 0.5 if DRAFT else (4 / 3 if YT else 1.0)
     pt = int(26 * scale)
     run(["magick", "-background", "none", "-fill", "#e8e9ec", "-font", str(FONT), "-pointsize", str(pt),
          f"label:{text_}", "(", "+clone", "-background", "#000000a0", "-flatten", ")", "-delete", "0",
@@ -242,13 +246,15 @@ def note_png(i, text_):
     return path
 
 
+# 合成（ディゾルブ、注記の重ね合わせ、フェード）は RGB のまま行い、最後に BT.709 の係数で YUV にする。
+# 途中で YUV にすると ffmpeg の既定（BT.601）の係数が使われ、BT.709 と書いたファイルの色が緑寄りにずれた
 def build_video(audio):
-    w, h = (960, 540) if DRAFT else (1920, 1080)
+    w, h = (960, 540) if DRAFT else ((2560, 1440) if YT else (1920, 1080))
     inputs, filt = [], []
     for i, (name, dur) in enumerate(SHOTS):
         nfr = int(round(dur * FPS))
         inputs += ["-framerate", str(FPS), "-start_number", "1", "-i", str(FR / name / "f_%04d.png")]
-        filt.append(f"[{i}:v]trim=end_frame={nfr},setpts=PTS-STARTPTS,scale={w}:{h}:flags=lanczos,format=yuv444p[v{i}]")
+        filt.append(f"[{i}:v]trim=end_frame={nfr},setpts=PTS-STARTPTS,scale={w}:{h}:flags=lanczos,format=gbrp[v{i}]")
     # つなぐ
     cur, cur_len = "v0", SHOTS[0][1]
     for i in range(1, len(SHOTS)):
@@ -267,14 +273,16 @@ def build_video(audio):
         inputs += ["-loop", "1", "-framerate", str(FPS), "-i", str(note_png(j, txt))]
         a = starts[shot] + 0.6
         b = a + secs
-        m = 28 if not DRAFT else 14
+        m = 14 if DRAFT else (37 if YT else 28)
         filt.append(f"[{base + j}:v]format=rgba,fade=t=in:st={a}:d=0.4:alpha=1,fade=t=out:st={b - 0.4}:d=0.4:alpha=1[n{j}]")
-        filt.append(f"[{cur}][n{j}]overlay=x={m}:y=H-h-{m}:enable='between(t,{a},{b})':shortest=1[o{j}]")
+        filt.append(f"[{cur}][n{j}]overlay=x={m}:y=H-h-{m}:enable='between(t,{a},{b})':shortest=1:format=gbrp[o{j}]")
         cur = f"o{j}"
-    filt.append(f"[{cur}]fade=t=out:st={TOTAL - FADE_OUT:.3f}:d={FADE_OUT},format=yuv420p[vout]")
+    filt.append(f"[{cur}]fade=t=out:st={TOTAL - FADE_OUT:.3f}:d={FADE_OUT},scale=out_color_matrix=bt709:out_range=tv,format=yuv420p[vout]")
     inputs += ["-i", str(audio)]
-    out = OUT / ("draft.mp4" if DRAFT else "amivoice-live-intro.mp4")
+    out = OUT / ("draft.mp4" if DRAFT else ("amivoice-live-intro-yt1440.mp4" if YT else "amivoice-live-intro.mp4"))
     enc = (["-c:v", "libx264", "-preset", "veryfast", "-crf", "24"] if DRAFT else
+           ["-c:v", "libx264", "-preset", "slow", "-crf", "14", "-profile:v", "high", "-tune", "grain",
+            "-x264-params", "aq-mode=3"] if YT else
            ["-c:v", "libx264", "-preset", "slow", "-crf", "15", "-profile:v", "high", "-tune", "film"])
     run(["ffmpeg", "-v", "error", "-y", *inputs, "-filter_complex", ";".join(filt), "-map", "[vout]",
          "-map", f"{base + len(NOTES)}:a", *enc, "-color_primaries", "bt709", "-color_trc", "bt709",
