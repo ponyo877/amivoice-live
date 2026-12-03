@@ -94,6 +94,8 @@ MOCK_REPLAY=eval/out/rag.a-general.slides.jsonl npm run mock
 node scripts/smoke.ts --mock --audio eval/data/rag.wav --dictionary eval/data/rag.slides.dict.json --no-archive --base http://localhost:5173
 ```
 
+`MOCK_REPLAY_ASYNC` に `eval/async.ts` の記録（`eval/out/*.async.json`、カンマ区切りで複数）を渡すと、アーカイブ字幕と振り返りの非同期 HTTP API も、要求（話者ダイアライゼーション、フィラー、感情分析）がいちばん近い記録の本物の結果を返します。
+
 ### デプロイ
 
 ```sh

@@ -402,6 +402,27 @@ function buildAsyncResult(sessionId: string, pcm: Buffer, d: Map<string, string>
   return result;
 }
 
+/**
+ * MOCK_REPLAY_ASYNC=a.async.json,b.async.json のように eval/async.ts の記録を指定すると、非同期 HTTP API は
+ * 例文の代わりに、要求（話者ダイアライゼーション・フィラー・感情分析）がいちばん近い記録の、本物の結果を返す。
+ * 記録に無いもの（たとえば感情分析）は結果にも入らない。
+ */
+const ASYNC_REPLAY = (process.env.MOCK_REPLAY_ASYNC ?? "")
+  .split(",")
+  .filter(Boolean)
+  .map((path) => JSON.parse(readFileSync(path, "utf8")) as { header: { diarization: boolean; filler: boolean; sentiment: boolean }; result: Record<string, unknown> });
+
+function pickAsyncReplay(d: Map<string, string>): Record<string, unknown> | null {
+  const want = { diarization: d.get("speakerDiarization") === "True", filler: d.get("keepFillerToken") === "1", sentiment: d.get("sentimentAnalysis") === "True" };
+  let best: (typeof ASYNC_REPLAY)[number] | null = null;
+  let bestScore = -1;
+  for (const r of ASYNC_REPLAY) {
+    const score = (["diarization", "filler", "sentiment"] as const).filter((k) => r.header[k] === want[k]).length;
+    if (score > bestScore) [best, bestScore] = [r, score];
+  }
+  return best?.result ?? null;
+}
+
 async function readBody(req: IncomingMessage): Promise<Buffer> {
   const chunks: Buffer[] = [];
   for await (const c of req) chunks.push(c as Buffer);
@@ -438,7 +459,9 @@ async function onHttp(req: IncomingMessage, res: ServerResponse): Promise<void> 
     if (req.headers["content-length"] === undefined) console.warn("[mock] Content-Length がありません（chunked）");
     const pcm = wavPcm(Buffer.from(await audio.arrayBuffer()));
     const sessionId = `mock${Date.now().toString(16)}${Math.random().toString(16).slice(2, 8)}`;
-    jobs.set(sessionId, { createdAt: Date.now(), result: buildAsyncResult(sessionId, pcm, d) });
+    const replayed = pickAsyncReplay(d);
+    jobs.set(sessionId, { createdAt: Date.now(), result: replayed ? { ...replayed, session_id: sessionId } : buildAsyncResult(sessionId, pcm, d) });
+    if (replayed) console.log(`[mock] async job ${sessionId} は記録した本物の結果を返す`);
     console.log(
       `[mock] async job ${sessionId} engine=${d.get("grammarFileNames")} audio=${(pcm.length / 2 / SAMPLE_RATE).toFixed(1)}s diarization=${d.get("speakerDiarization") ?? "-"} sentiment=${d.get("sentimentAnalysis") ?? "-"} filler=${d.get("keepFillerToken") ?? "-"}`,
     );
