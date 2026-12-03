@@ -1,0 +1,11 @@
+{
+ "out_dir": "/Users/ponyo877/Documents/workspace/github.com/ponyo877/amivoice-live/video/assets/music",
+ "dit": "acestep-v15-turbo",
+ "lm": "acestep-5Hz-lm-1.7B",
+ "jobs": [
+  {"name": "bgm", "caption": "Instrumental cinematic ambient electronic score for a modern tech product film. Soft felt piano motif, warm analog pads, gentle pulsing synth arpeggio, deep soft sub bass, subtle textured percussion that enters after the first 40 seconds, hopeful, calm and focused, spacious reverb, clean modern mix, slow build and a gentle resolved ending, no vocals",
+   "lyrics": "[Instrumental]", "instrumental": true, "bpm": 96, "keyscale": "D Major", "timesignature": "4",
+   "duration": 104, "vocal_language": "unknown", "seeds": [11, 23, 37], "task_type": "text2music",
+   "thinking": true, "inference_steps": 8, "shift": 3.0}
+ ]
+}

@@ -1,0 +1,87 @@
+{
+ "out_dir": "/Users/ponyo877/Documents/workspace/github.com/ponyo877/amivoice-live/video/assets/voice/takes2",
+ "defaults": {
+  "candidates": 3
+ },
+ "voices": {
+  "narrator": {
+   "caption": "三十代の女性。落ち着いた、明るくはっきりした声。新しい道具を紹介する映像のナレーション。聞き手に語りかけるように、自然な速さで、穏やかに。",
+   "ref_wav": "/Users/ponyo877/Documents/workspace/github.com/ponyo877/amivoice-live/video/assets/voice/ref_narrator.wav"
+  }
+ },
+ "lines": [
+  {
+   "id": "N01",
+   "voice": "narrator",
+   "text": "勉強会の登壇に、リアルタイムで字幕を。"
+  },
+  {
+   "id": "N02",
+   "voice": "narrator",
+   "text": "でも、汎用の音声認識では、肝心の技術用語が崩れてしまいます。"
+  },
+  {
+   "id": "N03",
+   "voice": "narrator",
+   "text": "そこで、登壇前のスライドから、Claude が技術用語と読みを抜き出し、",
+   "say": "そこで、登壇前のスライドから、クロードが技術用語と読みを抜き出し、"
+  },
+  {
+   "id": "N04",
+   "voice": "narrator",
+   "text": "AmiVoice API の単語登録に渡します。",
+   "say": "アミボイス、エーピーアイの、単語登録に渡します。"
+  },
+  {
+   "id": "N05",
+   "voice": "narrator",
+   "text": "模擬 LT では、技術用語の再現率が、27% から 97% に上がりました。",
+   "say": "模擬エルティーでは、技術用語の再現率が、にじゅうななパーセントから、きゅうじゅうななパーセントに上がりました。"
+  },
+  {
+   "id": "N06",
+   "voice": "narrator",
+   "text": "登壇者は、スライドを渡して辞書を確かめ、配信を始めるだけです。"
+  },
+  {
+   "id": "N07",
+   "voice": "narrator",
+   "text": "参加者は QR コードを読めば、手元のスマホで字幕を追えます。",
+   "say": "参加者は、キューアールコードを読めば、手元のスマホで字幕を追えます。"
+  },
+  {
+   "id": "N08",
+   "voice": "narrator",
+   "text": "字幕の横では、Claude がそれまでの話をまとめ直し、図にしていきます。",
+   "say": "字幕の横では、クロードが、それまでの話をまとめ直し、図にしていきます。"
+  },
+  {
+   "id": "N09",
+   "voice": "narrator",
+   "text": "途中から来た人も、すぐに話に追いつけます。"
+  },
+  {
+   "id": "N10",
+   "voice": "narrator",
+   "text": "会場のスクリーンには、字幕だけを大きく。"
+  },
+  {
+   "id": "N11",
+   "voice": "narrator",
+   "text": "登壇が終わると、録音を認識し直したアーカイブ字幕と、振り返りが届きます。"
+  },
+  {
+   "id": "N12",
+   "voice": "narrator",
+   "text": "技術の話を、誰にでも届く字幕に。"
+  },
+  {
+   "id": "N13",
+   "voice": "narrator",
+   "text": "amivoice-live。",
+   "say": "アミボイス、ライブ。",
+   "duration_scale": 0.42,
+   "candidates": 4
+  }
+ ]
+}
